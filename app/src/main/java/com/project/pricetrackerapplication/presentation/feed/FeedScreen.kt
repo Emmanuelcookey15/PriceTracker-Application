@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -108,11 +110,18 @@ fun StockRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val containerColor by animateColorAsState(
+        targetValue = flashBackgroundColor(quote.flashDirection),
+        animationSpec = tween(durationMillis = 350),
+        label = "stock_row_flash"
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clickable(onClick = onClick),
+        color = containerColor,
         tonalElevation = 2.dp,
         shape = MaterialTheme.shapes.medium
     ) {
@@ -167,4 +176,12 @@ private fun directionArrow(direction: PriceDirection): String = when (direction)
     PriceDirection.UP -> "↑"
     PriceDirection.DOWN -> "↓"
     PriceDirection.UNCHANGED -> "→"
+}
+
+@Composable
+private fun flashBackgroundColor(direction: PriceDirection?) = when (direction) {
+    PriceDirection.UP -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    PriceDirection.DOWN -> MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
+    null,
+    PriceDirection.UNCHANGED -> MaterialTheme.colorScheme.surface
 }

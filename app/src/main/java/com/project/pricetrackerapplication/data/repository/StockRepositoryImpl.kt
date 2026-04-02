@@ -42,6 +42,7 @@ class StockRepositoryImpl(
     private var feedJob: Job? = null
     private var incomingMessagesJob: Job? = null
     private var connectionStatusJob: Job? = null
+    private val flashResetJobs = mutableMapOf<String, Job>()
 
     init {
         observeConnectionStatus()
@@ -84,6 +85,8 @@ class StockRepositoryImpl(
 
         feedJob?.cancelAndJoin()
         feedJob = null
+        flashResetJobs.values.forEach { job -> job.cancel() }
+        flashResetJobs.clear()
 
         priceWebSocketClient.disconnect()
     }
@@ -110,11 +113,16 @@ class StockRepositoryImpl(
 
     private fun updateQuote(message: SocketPriceMessage) {
         val updatedPrice = BigDecimal.valueOf(message.price)
+        var updatedFlashDirection: PriceDirection? = null
         _quotes.value = _quotes.value
             .map { quote ->
                 if (!quote.symbol.ticker.equals(message.symbol, ignoreCase = true)) {
                     quote
                 } else {
+                    updatedFlashDirection = flashDirection(
+                        currentPrice = updatedPrice,
+                        previousPrice = quote.currentPrice
+                    )
                     quote.copy(
                         currentPrice = updatedPrice,
                         previousPrice = quote.currentPrice,
@@ -123,14 +131,34 @@ class StockRepositoryImpl(
                             previousPrice = quote.currentPrice
                         ),
                         description = stockDescriptionProvider.getDescription(message.symbol),
-                        flashDirection = flashDirection(
-                            currentPrice = updatedPrice,
-                            previousPrice = quote.currentPrice
-                        )
+                        flashDirection = updatedFlashDirection
                     )
                 }
             }
             .sortedByDescending { it.currentPrice }
+
+        if (updatedFlashDirection != null) {
+            scheduleFlashReset(message.symbol)
+        }
+    }
+
+    private fun scheduleFlashReset(symbol: String) {
+        flashResetJobs.remove(symbol)?.cancel()
+        flashResetJobs[symbol] = externalScope.launch {
+            delay(FLASH_DURATION_MS)
+            clearFlashDirection(symbol)
+            flashResetJobs.remove(symbol)
+        }
+    }
+
+    private fun clearFlashDirection(symbol: String) {
+        _quotes.value = _quotes.value.map { quote ->
+            if (quote.symbol.ticker.equals(symbol, ignoreCase = true)) {
+                quote.copy(flashDirection = null)
+            } else {
+                quote
+            }
+        }
     }
 
     private fun createInitialQuotes(): List<StockQuote> {
@@ -172,5 +200,6 @@ class StockRepositoryImpl(
 
     private companion object {
         const val FEED_INTERVAL_MS = 2_000L
+        const val FLASH_DURATION_MS = 1_000L
     }
 }
