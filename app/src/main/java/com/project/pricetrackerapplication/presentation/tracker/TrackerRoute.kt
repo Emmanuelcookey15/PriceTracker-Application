@@ -22,17 +22,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun TrackerRoute(
+    onTrackClick: (String) -> Unit,
     viewModel: TrackerViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     TrackerScreen(
         uiState = uiState,
-        onTrackClick = viewModel::updateSymbol
+        onTrackClick = { symbol ->
+            viewModel.updateSymbol(symbol)
+            onTrackClick(symbol)
+        }
     )
 }
 
