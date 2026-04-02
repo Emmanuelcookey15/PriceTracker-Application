@@ -3,6 +3,7 @@ package com.project.pricetrackerapplication.presentation.tracker
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.domain.repository.StockRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 class TrackerViewModel(
     private val repository: StockRepository,
@@ -40,9 +40,13 @@ class TrackerViewModel(
         observeTickerJob = viewModelScope.launch {
             repository.observeTicker(symbol).collectLatest { stockPrice ->
                 _uiState.value = _uiState.value.copy(
-                    symbol = stockPrice.symbol,
-                    priceText = "$${String.format(Locale.US, "%.2f", stockPrice.price)}",
-                    changeText = "${String.format(Locale.US, "%.2f", stockPrice.changePercent)}%"
+                    symbol = stockPrice.symbol.ticker,
+                    priceText = "$${stockPrice.currentPrice}",
+                    changeText = when (stockPrice.direction) {
+                        PriceDirection.UP -> "Up from ${stockPrice.previousPrice}"
+                        PriceDirection.DOWN -> "Down from ${stockPrice.previousPrice}"
+                        PriceDirection.UNCHANGED -> "Unchanged"
+                    }
                 )
             }
         }
