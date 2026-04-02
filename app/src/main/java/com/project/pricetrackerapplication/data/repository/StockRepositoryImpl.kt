@@ -11,11 +11,8 @@ import com.project.pricetrackerapplication.domain.model.StockQuote
 import com.project.pricetrackerapplication.domain.model.StockSymbol
 import com.project.pricetrackerapplication.domain.repository.StockRepository
 import java.math.BigDecimal
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -27,11 +24,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class StockRepositoryImpl(
+    private val externalScope: CoroutineScope,
+    private val stockDescriptionProvider: StockDescriptionProvider,
+    private val priceGenerator: PriceGenerator,
     private val priceWebSocketClient: PriceWebSocketClient,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : StockRepository {
-
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     private val _quotes = MutableStateFlow(createInitialQuotes())
     override val quotes: StateFlow<List<StockQuote>> = _quotes.asStateFlow()
@@ -65,13 +62,13 @@ class StockRepositoryImpl(
         priceWebSocketClient.connect()
         _isFeedRunning.value = true
 
-        feedJob = scope.launch {
+        feedJob = externalScope.launch {
             while (true) {
                 quotes.value.forEach { quote ->
                     priceWebSocketClient.send(
                         SocketPriceMessage(
                             symbol = quote.symbol.ticker,
-                            price = PriceGenerator.nextPrice(quote.currentPrice).toDouble(),
+                            price = priceGenerator.nextPrice(quote.currentPrice).toDouble(),
                             timestamp = System.currentTimeMillis()
                         )
                     )
@@ -94,7 +91,7 @@ class StockRepositoryImpl(
     private fun observeConnectionStatus() {
         if (connectionStatusJob?.isActive == true) return
 
-        connectionStatusJob = scope.launch {
+        connectionStatusJob = externalScope.launch {
             priceWebSocketClient.connectionStatus.collectLatest { status ->
                 _connectionStatus.value = status
             }
@@ -104,7 +101,7 @@ class StockRepositoryImpl(
     private fun observeIncomingMessages() {
         if (incomingMessagesJob?.isActive == true) return
 
-        incomingMessagesJob = scope.launch {
+        incomingMessagesJob = externalScope.launch {
             priceWebSocketClient.incomingMessages.collectLatest { message ->
                 updateQuote(message)
             }
@@ -125,7 +122,7 @@ class StockRepositoryImpl(
                             currentPrice = updatedPrice,
                             previousPrice = quote.currentPrice
                         ),
-                        description = StockDescriptionProvider.getDescription(message.symbol),
+                        description = stockDescriptionProvider.getDescription(message.symbol),
                         flashDirection = flashDirection(
                             currentPrice = updatedPrice,
                             previousPrice = quote.currentPrice
@@ -139,7 +136,7 @@ class StockRepositoryImpl(
     private fun createInitialQuotes(): List<StockQuote> {
         return StockSeedDataProvider.symbols
             .map { stockSymbol ->
-                val initialPrice = PriceGenerator.initialPrice()
+                val initialPrice = priceGenerator.initialPrice()
                 StockQuote(
                     symbol = StockSymbol(
                         ticker = stockSymbol.ticker,
@@ -148,7 +145,7 @@ class StockRepositoryImpl(
                     currentPrice = initialPrice,
                     previousPrice = initialPrice,
                     direction = PriceDirection.UNCHANGED,
-                    description = StockDescriptionProvider.getDescription(stockSymbol.ticker),
+                    description = stockDescriptionProvider.getDescription(stockSymbol.ticker),
                     flashDirection = null
                 )
             }

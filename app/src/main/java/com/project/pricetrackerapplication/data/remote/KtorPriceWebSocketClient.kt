@@ -1,6 +1,7 @@
 package com.project.pricetrackerapplication.data.remote
 
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
+import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.CloseReason
@@ -24,7 +25,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 class KtorPriceWebSocketClient(
-    private val httpClientProvider: HttpClientProvider,
+    private val httpClient: HttpClient,
     private val json: Json,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : PriceWebSocketClient {
@@ -45,7 +46,7 @@ class KtorPriceWebSocketClient(
         _connectionStatus.value = ConnectionStatus.CONNECTING
 
         runCatching {
-            httpClientProvider().webSocketSession(urlString = SOCKET_URL)
+            httpClient.webSocketSession(urlString = SOCKET_URL)
         }.onSuccess { webSocketSession ->
             session = webSocketSession
             _connectionStatus.value = ConnectionStatus.CONNECTED

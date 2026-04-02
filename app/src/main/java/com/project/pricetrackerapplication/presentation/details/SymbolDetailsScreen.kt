@@ -10,19 +10,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.project.pricetrackerapplication.data.local.StockDescriptionProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.pricetrackerapplication.domain.model.PriceDirection
-import java.math.BigDecimal
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun SymbolDetailsRoute(
-    symbol: String
+    viewModel: SymbolDetailsViewModel = koinViewModel()
 ) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
     SymbolDetailsScreen(
-        uiState = previewSymbolDetailsUiState(symbol = symbol)
+        uiState = uiState
     )
 }
 
@@ -96,21 +99,4 @@ private fun priceDirectionLabel(direction: PriceDirection): String = when (direc
     PriceDirection.UP -> "Up"
     PriceDirection.DOWN -> "Down"
     PriceDirection.UNCHANGED -> "Unchanged"
-}
-
-private fun previewSymbolDetailsUiState(symbol: String): SymbolDetailsUiState {
-    val normalizedSymbol = symbol.trim().uppercase()
-    val currentPrice = BigDecimal.valueOf(normalizedSymbol.length * 37.42)
-    val direction = when (normalizedSymbol.length % 3) {
-        0 -> PriceDirection.UP
-        1 -> PriceDirection.DOWN
-        else -> PriceDirection.UNCHANGED
-    }
-
-    return SymbolDetailsUiState(
-        symbol = normalizedSymbol,
-        currentPrice = "$${currentPrice.setScale(2)}",
-        priceDirection = direction,
-        description = StockDescriptionProvider.getDescription(normalizedSymbol)
-    )
 }

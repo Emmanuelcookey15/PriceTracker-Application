@@ -9,8 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.project.pricetrackerapplication.presentation.details.SymbolDetailsRoute
-import com.project.pricetrackerapplication.presentation.feed.FeedScreen
-import com.project.pricetrackerapplication.presentation.feed.previewFeedUiState
+import com.project.pricetrackerapplication.presentation.feed.FeedRoute
 
 @Composable
 fun PriceTrackerNavHost(
@@ -24,9 +23,7 @@ fun PriceTrackerNavHost(
         modifier = modifier
     ) {
         composable(route = NavRoutes.FEED) {
-            FeedScreen(
-                uiState = previewFeedUiState(),
-                onToggleFeed = {},
+            FeedRoute(
                 onStockClick = { symbol ->
                     navController.navigate(NavRoutes.details(symbol))
                 }
@@ -46,11 +43,7 @@ fun PriceTrackerNavHost(
                 }
             )
         ) { backStackEntry ->
-            val symbol = backStackEntry.arguments
-                ?.getString(NavRoutes.SYMBOL_ARGUMENT)
-                .orEmpty()
-
-            SymbolDetailsRoute(symbol = symbol)
+            SymbolDetailsRoute()
         }
     }
 }

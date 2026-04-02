@@ -16,17 +16,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.project.pricetrackerapplication.data.local.StockDescriptionProvider
-import com.project.pricetrackerapplication.data.local.StockSeedDataProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.domain.model.StockQuote
-import com.project.pricetrackerapplication.domain.model.StockSymbol
-import java.math.BigDecimal
+import org.koin.compose.viewmodel.koinViewModel
+
+@Composable
+fun FeedRoute(
+    onStockClick: (String) -> Unit,
+    viewModel: FeedViewModel = koinViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    FeedScreen(
+        uiState = uiState,
+        onToggleFeed = viewModel::toggleFeed,
+        onStockClick = onStockClick
+    )
+}
 
 @Composable
 fun FeedScreen(
@@ -155,32 +168,3 @@ private fun directionArrow(direction: PriceDirection): String = when (direction)
     PriceDirection.DOWN -> "↓"
     PriceDirection.UNCHANGED -> "→"
 }
-
-internal fun previewFeedUiState(): FeedUiState = FeedUiState(
-    quotes = StockSeedDataProvider.symbols.mapIndexed { index, symbol ->
-        val previousPrice = BigDecimal.valueOf(100.0 + index)
-        val currentPrice = when {
-            index % 3 == 0 -> previousPrice + BigDecimal("1.25")
-            index % 3 == 1 -> previousPrice - BigDecimal("0.85")
-            else -> previousPrice
-        }
-
-        StockQuote(
-            symbol = StockSymbol(
-                ticker = symbol.ticker,
-                description = symbol.description
-            ),
-            currentPrice = currentPrice,
-            previousPrice = previousPrice,
-            direction = when {
-                currentPrice > previousPrice -> PriceDirection.UP
-                currentPrice < previousPrice -> PriceDirection.DOWN
-                else -> PriceDirection.UNCHANGED
-            },
-            description = StockDescriptionProvider.getDescription(symbol.ticker),
-            flashDirection = null
-        )
-    },
-    connectionStatus = ConnectionStatus.CONNECTED,
-    isFeedRunning = true
-)
