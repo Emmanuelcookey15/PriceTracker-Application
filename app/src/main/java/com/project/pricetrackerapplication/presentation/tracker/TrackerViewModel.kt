@@ -38,7 +38,16 @@ class TrackerViewModel(
     private fun observeTicker(symbol: String) {
         observeTickerJob?.cancel()
         observeTickerJob = viewModelScope.launch {
-            repository.observeTicker(symbol).collectLatest { stockPrice ->
+            repository.observeSymbol(symbol).collectLatest { stockPrice ->
+                if (stockPrice == null) {
+                    _uiState.value = _uiState.value.copy(
+                        symbol = symbol,
+                        priceText = "--",
+                        changeText = "No quote available"
+                    )
+                    return@collectLatest
+                }
+
                 _uiState.value = _uiState.value.copy(
                     symbol = stockPrice.symbol.ticker,
                     priceText = "$${stockPrice.currentPrice}",
