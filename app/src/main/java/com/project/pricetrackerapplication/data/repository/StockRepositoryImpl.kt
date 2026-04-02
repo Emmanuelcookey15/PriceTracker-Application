@@ -40,7 +40,6 @@ class StockRepositoryImpl(
     override val isFeedRunning: StateFlow<Boolean> = _isFeedRunning.asStateFlow()
 
     override fun observeSymbol(symbol: String): Flow<StockQuote?> {
-        socketClient.client()
         return quotes.map { stockQuotes ->
             stockQuotes.firstOrNull { quote ->
                 quote.symbol.ticker.equals(symbol, ignoreCase = true)
@@ -49,6 +48,7 @@ class StockRepositoryImpl(
     }
 
     override suspend fun startFeed() {
+        socketClient.client()
         _isFeedRunning.value = true
         _connectionStatus.value = ConnectionStatus.CONNECTED
     }

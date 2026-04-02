@@ -1,21 +1,14 @@
 package com.project.pricetrackerapplication.navigation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.project.pricetrackerapplication.presentation.details.SymbolDetailsRoute
 import com.project.pricetrackerapplication.presentation.feed.FeedScreen
 import com.project.pricetrackerapplication.presentation.feed.previewFeedUiState
 
@@ -57,31 +50,7 @@ fun PriceTrackerNavHost(
                 ?.getString(NavRoutes.SYMBOL_ARGUMENT)
                 .orEmpty()
 
-            StockDetailsRoute(symbol = symbol)
-        }
-    }
-}
-
-@Composable
-private fun StockDetailsRoute(
-    symbol: String
-) {
-    Scaffold { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Stock Details",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Text(
-                text = symbol,
-                style = MaterialTheme.typography.titleLarge
-            )
+            SymbolDetailsRoute(symbol = symbol)
         }
     }
 }

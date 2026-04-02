@@ -3,7 +3,7 @@ package com.project.pricetrackerapplication.data.remote
 import io.ktor.client.HttpClient
 
 class StockTickerSocketClient(
-    private val client: HttpClient
+    private val httpClientProvider: HttpClientProvider
 ) {
-    fun client(): HttpClient = client
+    suspend fun client(): HttpClient = httpClientProvider()
 }
