@@ -1,5 +1,6 @@
 package com.project.pricetrackerapplication.data.remote
 
+import com.project.pricetrackerapplication.data.repository.QuoteUpdate
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
@@ -20,7 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -32,38 +36,107 @@ class KtorPriceWebSocketClient(
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val _connectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
-    private val _incomingMessages = MutableSharedFlow<SocketPriceMessage>(extraBufferCapacity = 64)
+    private val _incomingMessages = MutableSharedFlow<QuoteUpdate>(extraBufferCapacity = 64)
+    private val sessionMutex = Mutex()
 
     private var session: DefaultClientWebSocketSession? = null
     private var readJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var shouldReconnect: Boolean = false
+    private var isShuttingDown: Boolean = false
 
     override val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
-    override val incomingMessages: Flow<SocketPriceMessage> = _incomingMessages.asSharedFlow()
+    override val incomingMessages: Flow<QuoteUpdate> = _incomingMessages.asSharedFlow()
 
     override suspend fun connect() {
-        if (session != null) return
+        sessionMutex.withLock {
+            if (session != null || reconnectJob?.isActive == true) return
 
-        _connectionStatus.value = ConnectionStatus.CONNECTING
+            shouldReconnect = true
+            isShuttingDown = false
 
-        runCatching {
-            httpClient.webSocketSession(urlString = SOCKET_URL)
-        }.onSuccess { webSocketSession ->
-            session = webSocketSession
-            _connectionStatus.value = ConnectionStatus.CONNECTED
-            observeIncomingMessages(webSocketSession)
-        }.onFailure {
-            _connectionStatus.value = ConnectionStatus.ERROR
-            disconnect()
+            val connected = establishConnectionLocked(isRetry = false)
+            if (!connected) {
+                launchReconnectLocked()
+            }
         }
     }
 
-    override suspend fun send(message: SocketPriceMessage) {
-        val activeSession = session ?: return
-        val payload = json.encodeToString(message.toDto())
-        activeSession.send(Frame.Text(payload))
+    override suspend fun send(message: QuoteUpdate) {
+        sessionMutex.withLock {
+            val activeSession = session ?: return
+            val payload = json.encodeToString(message.toDto())
+            activeSession.send(Frame.Text(payload))
+        }
     }
 
     override suspend fun disconnect() {
+        sessionMutex.withLock {
+            shouldReconnect = false
+            disconnectLocked()
+        }
+    }
+
+    override suspend fun shutdown() {
+        isShuttingDown = true
+        disconnect()
+        scope.cancel()
+    }
+
+    private suspend fun establishConnectionLocked(isRetry: Boolean): Boolean {
+        _connectionStatus.value = if (isRetry) {
+            ConnectionStatus.RECONNECTING
+        } else {
+            ConnectionStatus.CONNECTING
+        }
+
+        return runCatching {
+            httpClient.webSocketSession(urlString = SOCKET_URL)
+        }.fold(
+            onSuccess = { webSocketSession ->
+                reconnectJob?.cancel()
+                reconnectJob = null
+                session = webSocketSession
+                _connectionStatus.value = ConnectionStatus.CONNECTED
+                observeIncomingMessages(webSocketSession)
+                true
+            },
+            onFailure = {
+                session = null
+                _connectionStatus.value = ConnectionStatus.ERROR
+                false
+            }
+        )
+    }
+
+    private fun launchReconnectLocked() {
+        if (!shouldReconnect || reconnectJob?.isActive == true || isShuttingDown) return
+
+        reconnectJob = scope.launch {
+            var attempt = 0
+
+            while (isActive) {
+                if (!shouldReconnect || isShuttingDown) break
+
+                val delayMillis = exponentialBackoffDelay(attempt)
+                delay(delayMillis)
+
+                val connected = sessionMutex.withLock {
+                    if (!shouldReconnect || session != null || isShuttingDown) {
+                        return@withLock session != null
+                    }
+                    establishConnectionLocked(isRetry = true)
+                }
+
+                if (connected) break
+                attempt += 1
+            }
+        }
+    }
+
+    private suspend fun disconnectLocked() {
+        reconnectJob?.cancel()
+        reconnectJob = null
         readJob?.cancel()
         readJob = null
 
@@ -103,25 +176,25 @@ class KtorPriceWebSocketClient(
             } catch (_: Exception) {
                 _connectionStatus.value = ConnectionStatus.ERROR
             } finally {
-                session = null
-                if (_connectionStatus.value != ConnectionStatus.ERROR) {
-                    _connectionStatus.value = ConnectionStatus.DISCONNECTED
+                sessionMutex.withLock {
+                    session = null
+                    if (!isShuttingDown && shouldReconnect) {
+                        launchReconnectLocked()
+                    } else if (_connectionStatus.value != ConnectionStatus.ERROR) {
+                        _connectionStatus.value = ConnectionStatus.DISCONNECTED
+                    }
                 }
             }
         }
     }
 
-    fun close() {
-        scope.cancel()
-    }
-
-    private fun SocketPriceMessage.toDto(): SocketPriceMessageDto = SocketPriceMessageDto(
+    private fun QuoteUpdate.toDto(): SocketPriceMessageDto = SocketPriceMessageDto(
         symbol = symbol,
         price = price,
         timestamp = timestamp
     )
 
-    private fun SocketPriceMessageDto.toMessage(): SocketPriceMessage = SocketPriceMessage(
+    private fun SocketPriceMessageDto.toMessage(): QuoteUpdate = QuoteUpdate(
         symbol = symbol,
         price = price,
         timestamp = timestamp
@@ -129,5 +202,12 @@ class KtorPriceWebSocketClient(
 
     private companion object {
         const val SOCKET_URL = "wss://ws.postman-echo.com/raw"
+        const val INITIAL_RECONNECT_DELAY_MS = 1_000L
+        const val MAX_RECONNECT_DELAY_MS = 16_000L
+    }
+
+    private fun exponentialBackoffDelay(attempt: Int): Long {
+        val multiplier = 1L shl attempt.coerceAtMost(4)
+        return (INITIAL_RECONNECT_DELAY_MS * multiplier).coerceAtMost(MAX_RECONNECT_DELAY_MS)
     }
 }

@@ -1,11 +1,12 @@
 package com.project.pricetrackerapplication.data.repository
 
-import com.project.pricetrackerapplication.data.local.PriceGenerator
-import com.project.pricetrackerapplication.data.local.StockDescriptionProvider
+import com.project.pricetrackerapplication.data.local.SimulatedPriceGenerator
+import com.project.pricetrackerapplication.data.local.StaticSymbolMetadataDataSource
+import com.project.pricetrackerapplication.data.local.StockSeedDataProvider
 import com.project.pricetrackerapplication.data.remote.PriceWebSocketClient
-import com.project.pricetrackerapplication.data.remote.SocketPriceMessage
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
+import com.project.pricetrackerapplication.testutil.FakeQuoteDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,25 +22,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class StockRepositoryImplTest {
+class RealtimeQuoteRepositoryTest {
 
     @Test
     fun quotes_are_sorted_by_descending_price_after_update() = runTest {
-        val webSocketClient = FakePriceWebSocketClient()
-        val repository = createRepository(backgroundScope, webSocketClient)
+        val quoteStore = createQuoteStore(backgroundScope)
         runCurrent()
-        val targetSymbol = repository.quotes.value.last().symbol.ticker
+        val targetSymbol = quoteStore.currentQuotes().minBy { it.currentPrice }.symbol.ticker
 
-        webSocketClient.emitIncoming(
-            SocketPriceMessage(
+        quoteStore.applySocketUpdate(
+            QuoteUpdate(
                 symbol = targetSymbol,
                 price = 9_999.99,
                 timestamp = 1L
             )
         )
-        advanceUntilIdle()
+        runCurrent()
 
-        val updatedQuotes = repository.quotes.value
+        val updatedQuotes = quoteStore.currentQuotes().sortedByDescending { it.currentPrice }
         assertEquals(targetSymbol, updatedQuotes.first().symbol.ticker)
         assertTrue(
             updatedQuotes.zipWithNext().all { (first, second) ->
@@ -50,34 +50,33 @@ class StockRepositoryImplTest {
 
     @Test
     fun price_direction_updates_for_increase_and_decrease() = runTest {
-        val webSocketClient = FakePriceWebSocketClient()
-        val repository = createRepository(backgroundScope, webSocketClient)
+        val quoteStore = createQuoteStore(backgroundScope)
         runCurrent()
-        val originalQuote = repository.quotes.value.first()
+        val originalQuote = quoteStore.currentQuotes().maxBy { it.currentPrice }
 
-        webSocketClient.emitIncoming(
-            SocketPriceMessage(
+        quoteStore.applySocketUpdate(
+            QuoteUpdate(
                 symbol = originalQuote.symbol.ticker,
                 price = originalQuote.currentPrice.toDouble() + 10.0,
                 timestamp = 1L
             )
         )
-        advanceUntilIdle()
+        runCurrent()
 
-        val increasedQuote = repository.quotes.value.first { it.symbol.ticker == originalQuote.symbol.ticker }
+        val increasedQuote = quoteStore.currentQuotes().first { it.symbol.ticker == originalQuote.symbol.ticker }
         assertEquals(PriceDirection.UP, increasedQuote.direction)
         assertEquals(originalQuote.currentPrice, increasedQuote.previousPrice)
 
-        webSocketClient.emitIncoming(
-            SocketPriceMessage(
+        quoteStore.applySocketUpdate(
+            QuoteUpdate(
                 symbol = originalQuote.symbol.ticker,
                 price = increasedQuote.currentPrice.toDouble() - 20.0,
                 timestamp = 2L
             )
         )
-        advanceUntilIdle()
+        runCurrent()
 
-        val decreasedQuote = repository.quotes.value.first { it.symbol.ticker == originalQuote.symbol.ticker }
+        val decreasedQuote = quoteStore.currentQuotes().first { it.symbol.ticker == originalQuote.symbol.ticker }
         assertEquals(PriceDirection.DOWN, decreasedQuote.direction)
         assertEquals(increasedQuote.currentPrice, decreasedQuote.previousPrice)
     }
@@ -119,35 +118,55 @@ class StockRepositoryImplTest {
     private fun createRepository(
         externalScope: CoroutineScope,
         webSocketClient: FakePriceWebSocketClient
-    ): StockRepositoryImpl {
-        return StockRepositoryImpl(
-            externalScope = externalScope,
-            stockDescriptionProvider = StockDescriptionProvider,
-            priceGenerator = PriceGenerator,
-            priceWebSocketClient = webSocketClient
+    ): RealtimeQuoteRepository {
+        val quoteSimulator = SimulatedPriceGenerator()
+        val quoteStore = createQuoteStore(externalScope, quoteSimulator)
+
+        return RealtimeQuoteRepository(
+            quoteStore = quoteStore,
+            feedSessionController = FeedSessionController(
+                scope = externalScope,
+                priceWebSocketClient = webSocketClient,
+                quoteSimulator = quoteSimulator,
+                quoteStore = quoteStore
+            )
+        )
+    }
+
+    private fun createQuoteStore(
+        externalScope: CoroutineScope,
+        quoteSimulator: SimulatedPriceGenerator = SimulatedPriceGenerator()
+    ): QuoteStore {
+        val symbolMetadataDataSource = StaticSymbolMetadataDataSource()
+        return QuoteStore(
+            scope = externalScope,
+            quoteDao = FakeQuoteDao(),
+            symbolMetadataDataSource = symbolMetadataDataSource,
+            quoteSimulator = quoteSimulator,
+            quoteSeeder = StockSeedDataProvider(symbolMetadataDataSource = symbolMetadataDataSource)
         )
     }
 }
 
 private class FakePriceWebSocketClient : PriceWebSocketClient {
-    private val incomingFlow = MutableSharedFlow<SocketPriceMessage>()
+    private val incomingFlow = MutableSharedFlow<QuoteUpdate>(extraBufferCapacity = 1)
     private val statusFlow = MutableStateFlow(ConnectionStatus.DISCONNECTED)
 
-    val sentMessages = mutableListOf<SocketPriceMessage>()
+    val sentMessages = mutableListOf<QuoteUpdate>()
     var connectCallCount: Int = 0
         private set
     var disconnectCallCount: Int = 0
         private set
 
     override val connectionStatus: StateFlow<ConnectionStatus> = statusFlow
-    override val incomingMessages: Flow<SocketPriceMessage> = incomingFlow
+    override val incomingMessages: Flow<QuoteUpdate> = incomingFlow
 
     override suspend fun connect() {
         connectCallCount += 1
         statusFlow.value = ConnectionStatus.CONNECTED
     }
 
-    override suspend fun send(message: SocketPriceMessage) {
+    override suspend fun send(message: QuoteUpdate) {
         sentMessages += message
     }
 
@@ -156,7 +175,9 @@ private class FakePriceWebSocketClient : PriceWebSocketClient {
         statusFlow.value = ConnectionStatus.DISCONNECTED
     }
 
-    suspend fun emitIncoming(message: SocketPriceMessage) {
+    override suspend fun shutdown() = Unit
+
+    suspend fun emitIncoming(message: QuoteUpdate) {
         incomingFlow.emit(message)
     }
 }

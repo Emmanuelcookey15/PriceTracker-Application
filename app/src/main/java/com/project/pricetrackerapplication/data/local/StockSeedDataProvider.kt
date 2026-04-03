@@ -2,9 +2,11 @@ package com.project.pricetrackerapplication.data.local
 
 import com.project.pricetrackerapplication.domain.model.StockSymbol
 
-object StockSeedDataProvider {
+class StockSeedDataProvider(
+    private val symbolMetadataDataSource: SymbolMetadataDataSource
+) : QuoteSeeder {
 
-    val symbols: List<StockSymbol> = listOf(
+    override fun seedSymbols(): List<StockSymbol> = listOf(
         "AAPL",
         "MSFT",
         "GOOGL",
@@ -33,7 +35,7 @@ object StockSeedDataProvider {
     ).map { ticker ->
         StockSymbol(
             ticker = ticker,
-            description = StockDescriptionProvider.getDescription(ticker)
+            description = symbolMetadataDataSource.getDescription(ticker)
         )
     }
 }

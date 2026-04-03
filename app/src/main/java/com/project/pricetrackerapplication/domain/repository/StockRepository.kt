@@ -10,6 +10,8 @@ interface StockRepository {
     val connectionStatus: StateFlow<ConnectionStatus>
     val isFeedRunning: StateFlow<Boolean>
 
+    fun getSymbolDescription(symbol: String): String
+
     fun observeSymbol(symbol: String): Flow<StockQuote?>
 
     suspend fun startFeed()

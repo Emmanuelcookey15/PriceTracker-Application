@@ -1,6 +1,6 @@
 package com.project.pricetrackerapplication.data.local
 
-object StockDescriptionProvider {
+class StaticSymbolMetadataDataSource : SymbolMetadataDataSource {
 
     private val descriptionsBySymbol = mapOf(
         "AAPL" to "Apple Inc.",
@@ -30,7 +30,7 @@ object StockDescriptionProvider {
         "DIS" to "Walt Disney Company"
     )
 
-    fun getDescription(symbol: String): String {
+    override fun getDescription(symbol: String): String {
         val normalizedSymbol = symbol.trim().uppercase()
         return descriptionsBySymbol[normalizedSymbol]
             ?: "No company description available for $normalizedSymbol."
