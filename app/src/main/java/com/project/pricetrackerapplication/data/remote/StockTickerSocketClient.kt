@@ -1,6 +1,6 @@
 package com.project.pricetrackerapplication.data.remote
 
-import com.project.pricetrackerapplication.core.infrastructure.network.HttpClientProvider
+import com.project.pricetrackerapplication.core.network.HttpClientProvider
 import io.ktor.client.HttpClient
 
 class StockTickerSocketClient(

@@ -1,9 +1,9 @@
 package com.project.pricetrackerapplication.di
 
 import com.project.pricetrackerapplication.BuildConfig
-import com.project.pricetrackerapplication.core.infrastructure.network.DefaultHttpClientProvider
-import com.project.pricetrackerapplication.core.infrastructure.network.HttpClientProvider
-import com.project.pricetrackerapplication.core.infrastructure.network.NetworkConfig
+import com.project.pricetrackerapplication.core.network.DefaultHttpClientProvider
+import com.project.pricetrackerapplication.core.network.HttpClientProvider
+import com.project.pricetrackerapplication.core.network.NetworkConfig
 import io.ktor.client.HttpClient
 import kotlinx.serialization.json.Json
 import org.koin.dsl.module

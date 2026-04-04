@@ -8,13 +8,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface QuoteDao {
-    @Query("SELECT * FROM quotes")
+    @Query("SELECT * FROM quotes ORDER BY currentPrice DESC")
     fun observeQuotes(): Flow<List<QuoteEntity>>
 
     @Query("SELECT * FROM quotes WHERE symbol = :symbol LIMIT 1")
     fun observeSymbol(symbol: String): Flow<QuoteEntity?>
 
-    @Query("SELECT * FROM quotes")
+    @Query("SELECT * FROM quotes ORDER BY currentPrice DESC")
     suspend fun getQuotes(): List<QuoteEntity>
 
     @Query("SELECT * FROM quotes WHERE symbol = :symbol LIMIT 1")
@@ -28,4 +28,7 @@ interface QuoteDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertQuote(quote: QuoteEntity)
+
+    @Query("DELETE FROM quotes")
+    suspend fun clearQuotes()
 }

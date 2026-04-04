@@ -1,7 +1,8 @@
 package com.project.pricetrackerapplication.data.repository
 
-data class QuoteUpdate(
+data class LiveQuoteUpdate(
     val symbol: String,
     val price: Double,
-    val timestamp: Long
+    val timestamp: Long,
+    val description: String? = null
 )

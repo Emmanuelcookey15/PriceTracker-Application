@@ -26,8 +26,10 @@ class FeedViewModelTest {
     fun exposes_ui_state_from_observe_feed_use_case() = runTest {
         val repository = FakeStockRepository(
             initialQuotes = listOf(stockQuote(symbol = "AMD")),
-            initialConnectionStatus = ConnectionStatus.CONNECTED,
-            initialIsFeedRunning = true
+            initialConnectionStatus = ConnectionStatus.Connected,
+            initialIsFeedRunning = true,
+            initialHasReceivedData = true,
+            initialHasAttemptedConnection = true
         )
         val viewModel = FeedViewModel(
             observeFeedUseCase = ObserveFeedUseCase(repository),
@@ -41,9 +43,10 @@ class FeedViewModelTest {
 
         advanceUntilIdle()
 
-        assertEquals(ConnectionStatus.CONNECTED, viewModel.uiState.value.connectionStatus)
-        assertEquals(true, viewModel.uiState.value.isFeedRunning)
-        assertEquals("AMD", viewModel.uiState.value.quotes.single().symbol.ticker)
+        val uiState = viewModel.uiState.value as FeedUiState.Content
+        assertEquals(ConnectionStatus.Connected, uiState.connectionStatus)
+        assertEquals(true, uiState.isFeedRunning)
+        assertEquals("AMD", uiState.quotes.single().symbol)
 
         collectionJob.cancel()
     }

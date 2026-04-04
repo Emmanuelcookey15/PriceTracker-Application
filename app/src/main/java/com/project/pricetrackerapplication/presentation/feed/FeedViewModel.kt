@@ -33,6 +33,9 @@ class FeedViewModel(
             uiStateMapper.map(
                 connectionStatus = feedData.connectionStatus,
                 isFeedRunning = feedData.isFeedRunning,
+                lastError = feedData.lastError,
+                hasReceivedData = feedData.hasReceivedData,
+                hasAttemptedConnection = feedData.hasAttemptedConnection,
                 quotes = feedData.quotes,
                 flashDirections = flashDirections
             )
@@ -40,7 +43,11 @@ class FeedViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = FeedUiState()
+            initialValue = FeedUiState.Disconnected(
+                connectionStatus = com.project.pricetrackerapplication.domain.model.ConnectionStatus.Idle,
+                isFeedRunning = false,
+                message = "The live feed is stopped."
+            )
         )
 
     fun toggleFeed() {

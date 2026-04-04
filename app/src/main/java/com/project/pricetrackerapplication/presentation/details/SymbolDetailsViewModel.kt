@@ -23,7 +23,11 @@ class SymbolDetailsViewModel(
             uiStateMapper.map(
                 symbol = symbolDetailsData.symbol,
                 quote = symbolDetailsData.quote,
-                fallbackDescription = symbolDetailsData.fallbackDescription
+                connectionStatus = symbolDetailsData.connectionStatus,
+                isFeedRunning = symbolDetailsData.isFeedRunning,
+                lastError = symbolDetailsData.lastError,
+                hasReceivedData = symbolDetailsData.hasReceivedData,
+                hasAttemptedConnection = symbolDetailsData.hasAttemptedConnection
             )
         }
         .stateIn(
@@ -33,7 +37,11 @@ class SymbolDetailsViewModel(
                 uiStateMapper.map(
                     symbol = symbolDetailsData.symbol,
                     quote = symbolDetailsData.quote,
-                    fallbackDescription = symbolDetailsData.fallbackDescription
+                    connectionStatus = symbolDetailsData.connectionStatus,
+                    isFeedRunning = symbolDetailsData.isFeedRunning,
+                    lastError = symbolDetailsData.lastError,
+                    hasReceivedData = symbolDetailsData.hasReceivedData,
+                    hasAttemptedConnection = symbolDetailsData.hasAttemptedConnection
                 )
             }
         )

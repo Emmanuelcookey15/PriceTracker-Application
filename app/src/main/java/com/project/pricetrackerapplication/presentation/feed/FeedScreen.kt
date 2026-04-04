@@ -3,6 +3,8 @@ package com.project.pricetrackerapplication.presentation.feed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,11 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
-import com.project.pricetrackerapplication.domain.model.StockQuote
+import com.project.pricetrackerapplication.presentation.common.ConnectionStatusIndicator
+import com.project.pricetrackerapplication.presentation.common.PriceWithDirection
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -60,21 +64,40 @@ fun FeedScreen(
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(
-                items = uiState.quotes,
-                key = { quote -> quote.symbol.ticker }
-            ) { quote ->
-                StockRow(
-                    quote = quote,
-                    onClick = { onStockClick(quote.symbol.ticker) }
-                )
-            }
+        when (uiState) {
+            is FeedUiState.Loading -> FeedStatusBody(
+                message = "Waiting for the first live stock update…",
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            is FeedUiState.Empty -> FeedStatusBody(
+                message = uiState.message,
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            is FeedUiState.Disconnected -> FeedStatusBody(
+                message = uiState.message,
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            is FeedUiState.Error -> FeedStatusBody(
+                message = uiState.error.message,
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            is FeedUiState.Reconnecting -> FeedContent(
+                quotes = uiState.quotes,
+                statusMessage = uiState.error?.message ?: uiState.message,
+                onStockClick = onStockClick,
+                modifier = Modifier.padding(innerPadding)
+            )
+
+            is FeedUiState.Content -> FeedContent(
+                quotes = uiState.quotes,
+                statusMessage = uiState.error?.message,
+                onStockClick = onStockClick,
+                modifier = Modifier.padding(innerPadding)
+            )
         }
     }
 }
@@ -88,10 +111,7 @@ fun FeedTopBar(
 ) {
     TopAppBar(
         title = {
-            Text(
-                text = "Status: ${connectionStatus.name.lowercase().replaceFirstChar(Char::titlecase)}",
-                style = MaterialTheme.typography.titleMedium
-            )
+            ConnectionStatusIndicator(connectionStatus = connectionStatus)
         },
         actions = {
             Button(
@@ -106,7 +126,7 @@ fun FeedTopBar(
 
 @Composable
 fun StockRow(
-    quote: StockQuote,
+    quote: FeedQuoteUiModel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -136,14 +156,9 @@ fun StockRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = quote.symbol.ticker,
+                    text = quote.symbol,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = quote.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -151,14 +166,11 @@ fun StockRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = quote.currentPrice.toPlainString(),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    text = directionArrow(quote.direction),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = directionColor(quote.direction)
+                PriceWithDirection(
+                    currentPrice = quote.currentPrice,
+                    direction = quote.direction,
+                    priceTextStyle = MaterialTheme.typography.titleMedium,
+                    arrowTextStyle = MaterialTheme.typography.titleLarge
                 )
             }
         }
@@ -166,16 +178,58 @@ fun StockRow(
 }
 
 @Composable
-private fun directionColor(direction: PriceDirection) = when (direction) {
-    PriceDirection.UP -> MaterialTheme.colorScheme.primary
-    PriceDirection.DOWN -> MaterialTheme.colorScheme.error
-    PriceDirection.UNCHANGED -> MaterialTheme.colorScheme.onSurfaceVariant
+private fun FeedContent(
+    quotes: List<FeedQuoteUiModel>,
+    statusMessage: String?,
+    onStockClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (statusMessage != null) {
+            Text(
+                text = statusMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(
+                items = quotes,
+                key = { quote -> quote.symbol }
+            ) { quote ->
+                StockRow(
+                    quote = quote,
+                    onClick = { onStockClick(quote.symbol) }
+                )
+            }
+        }
+    }
 }
 
-private fun directionArrow(direction: PriceDirection): String = when (direction) {
-    PriceDirection.UP -> "↑"
-    PriceDirection.DOWN -> "↓"
-    PriceDirection.UNCHANGED -> "→"
+@Composable
+private fun FeedStatusBody(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(24.dp)
+        )
+    }
 }
 
 @Composable

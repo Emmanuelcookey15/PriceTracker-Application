@@ -7,6 +7,6 @@ data class StockQuote(
     val currentPrice: BigDecimal,
     val previousPrice: BigDecimal,
     val direction: PriceDirection,
-    val description: String,
-    val flashDirection: PriceDirection? = null
+    val description: String?,
+    val timestamp: Long
 )

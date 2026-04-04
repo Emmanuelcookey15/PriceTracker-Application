@@ -1,4 +1,4 @@
-package com.project.pricetrackerapplication.core.infrastructure.lifecycle
+package com.project.pricetrackerapplication.core.lifecycle
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

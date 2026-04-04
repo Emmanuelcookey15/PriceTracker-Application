@@ -6,5 +6,6 @@ import kotlinx.serialization.Serializable
 data class SocketPriceMessageDto(
     val symbol: String,
     val price: Double,
-    val timestamp: Long
+    val timestamp: Long,
+    val description: String? = null
 )

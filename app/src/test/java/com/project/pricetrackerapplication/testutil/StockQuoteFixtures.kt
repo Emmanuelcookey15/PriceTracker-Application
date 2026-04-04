@@ -10,16 +10,15 @@ fun stockQuote(
     currentPrice: String = "123.45",
     previousPrice: String = "120.00",
     direction: PriceDirection = PriceDirection.UP,
-    description: String = "Apple Inc.",
-    flashDirection: PriceDirection? = null
+    description: String? = "Apple Inc.",
+    timestamp: Long = 1L
 ): StockQuote = StockQuote(
     symbol = StockSymbol(
-        ticker = symbol,
-        description = description
+        ticker = symbol
     ),
     currentPrice = BigDecimal(currentPrice),
     previousPrice = BigDecimal(previousPrice),
     direction = direction,
     description = description,
-    flashDirection = flashDirection
+    timestamp = timestamp
 )

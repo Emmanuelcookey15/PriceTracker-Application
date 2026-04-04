@@ -20,14 +20,17 @@ class ObserveFeedUseCaseTest {
         )
         val repository = FakeStockRepository(
             initialQuotes = quotes,
-            initialConnectionStatus = ConnectionStatus.CONNECTED,
-            initialIsFeedRunning = true
+            initialConnectionStatus = ConnectionStatus.Connected,
+            initialIsFeedRunning = true,
+            initialHasReceivedData = true,
+            initialHasAttemptedConnection = true
         )
 
         val result = ObserveFeedUseCase(repository).invoke().first()
 
-        assertEquals(ConnectionStatus.CONNECTED, result.connectionStatus)
+        assertEquals(ConnectionStatus.Connected, result.connectionStatus)
         assertEquals(true, result.isFeedRunning)
+        assertEquals(true, result.hasReceivedData)
         assertEquals(quotes, result.quotes)
     }
 }

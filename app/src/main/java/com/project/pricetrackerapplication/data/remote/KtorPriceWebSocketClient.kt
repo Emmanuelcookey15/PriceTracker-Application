@@ -1,19 +1,19 @@
 package com.project.pricetrackerapplication.data.remote
 
-import com.project.pricetrackerapplication.data.repository.QuoteUpdate
+import com.project.pricetrackerapplication.data.repository.LiveQuoteUpdate
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
+import com.project.pricetrackerapplication.domain.model.StockFeedError
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
-import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,189 +21,287 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 class KtorPriceWebSocketClient(
     private val httpClient: HttpClient,
     private val json: Json,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val applicationScope: CoroutineScope
 ) : PriceWebSocketClient {
 
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
-    private val _connectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
-    private val _incomingMessages = MutableSharedFlow<QuoteUpdate>(extraBufferCapacity = 64)
+    private val _connectionStatus = MutableStateFlow<ConnectionStatus>(ConnectionStatus.Idle)
+    private val _events = MutableSharedFlow<SocketEvent>(extraBufferCapacity = 64)
     private val sessionMutex = Mutex()
 
     private var session: DefaultClientWebSocketSession? = null
-    private var readJob: Job? = null
-    private var reconnectJob: Job? = null
-    private var shouldReconnect: Boolean = false
-    private var isShuttingDown: Boolean = false
+    private var connectionJob: Job? = null
+    private var shouldReconnect = false
+    private var isShuttingDown = false
 
     override val connectionStatus: StateFlow<ConnectionStatus> = _connectionStatus.asStateFlow()
-    override val incomingMessages: Flow<QuoteUpdate> = _incomingMessages.asSharedFlow()
+    override val events: Flow<SocketEvent> = _events.asSharedFlow()
 
     override suspend fun connect() {
         sessionMutex.withLock {
-            if (session != null || reconnectJob?.isActive == true) return
+            if (connectionJob?.isActive == true) return
 
             shouldReconnect = true
             isShuttingDown = false
-
-            val connected = establishConnectionLocked(isRetry = false)
-            if (!connected) {
-                launchReconnectLocked()
+            connectionJob = applicationScope.launch {
+                processorLoop()
             }
         }
     }
 
-    override suspend fun send(message: QuoteUpdate) {
-        sessionMutex.withLock {
-            val activeSession = session ?: return
-            val payload = json.encodeToString(message.toDto())
-            activeSession.send(Frame.Text(payload))
+    override suspend fun send(message: String) {
+        val activeSession = sessionMutex.withLock { session } ?: return
+
+        try {
+            activeSession.send(Frame.Text(message))
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (throwable: Exception) {
+            handleTransportFailure(
+                activeSession = activeSession,
+                throwable = throwable
+            )
         }
     }
 
     override suspend fun disconnect() {
-        sessionMutex.withLock {
-            shouldReconnect = false
-            disconnectLocked()
+        shouldReconnect = false
+        isShuttingDown = false
+
+        val activeJob = sessionMutex.withLock {
+            val job = connectionJob
+            connectionJob = null
+            job
         }
+
+        activeJob?.cancelAndJoin()
+        closeCurrentSession()
+        _connectionStatus.value = ConnectionStatus.Disconnected
     }
 
     override suspend fun shutdown() {
+        shouldReconnect = false
         isShuttingDown = true
-        disconnect()
-        scope.cancel()
-    }
 
-    private suspend fun establishConnectionLocked(isRetry: Boolean): Boolean {
-        _connectionStatus.value = if (isRetry) {
-            ConnectionStatus.RECONNECTING
-        } else {
-            ConnectionStatus.CONNECTING
+        val activeJob = sessionMutex.withLock {
+            val job = connectionJob
+            connectionJob = null
+            job
         }
 
-        return runCatching {
-            httpClient.webSocketSession(urlString = SOCKET_URL)
-        }.fold(
-            onSuccess = { webSocketSession ->
-                reconnectJob?.cancel()
-                reconnectJob = null
-                session = webSocketSession
-                _connectionStatus.value = ConnectionStatus.CONNECTED
-                observeIncomingMessages(webSocketSession)
-                true
-            },
-            onFailure = {
-                session = null
-                _connectionStatus.value = ConnectionStatus.ERROR
-                false
-            }
-        )
+        activeJob?.cancelAndJoin()
+        closeCurrentSession()
+        _connectionStatus.value = ConnectionStatus.Disconnected
     }
 
-    private fun launchReconnectLocked() {
-        if (!shouldReconnect || reconnectJob?.isActive == true || isShuttingDown) return
+    private suspend fun processorLoop() {
+        var reconnectAttempts = 0
 
-        reconnectJob = scope.launch {
-            var attempt = 0
-
-            while (isActive) {
-                if (!shouldReconnect || isShuttingDown) break
-
-                val delayMillis = exponentialBackoffDelay(attempt)
-                delay(delayMillis)
-
-                val connected = sessionMutex.withLock {
-                    if (!shouldReconnect || session != null || isShuttingDown) {
-                        return@withLock session != null
-                    }
-                    establishConnectionLocked(isRetry = true)
+        try {
+            while (shouldReconnect && !isShuttingDown && applicationScope.isActive) {
+                _connectionStatus.value = if (reconnectAttempts == 0) {
+                    ConnectionStatus.Connecting
+                } else {
+                    ConnectionStatus.Reconnecting
                 }
 
-                if (connected) break
-                attempt += 1
+                val activeSession = try {
+                    httpClient.webSocketSession(urlString = SOCKET_URL)
+                } catch (cancellationException: CancellationException) {
+                    throw cancellationException
+                } catch (throwable: Exception) {
+                    val isFatal = reconnectAttempts >= MAX_RECONNECT_ATTEMPTS
+                    emitFailure(
+                        throwable = throwable,
+                        isFatal = isFatal
+                    )
+
+                    if (isFatal) {
+                        shouldReconnect = false
+                        break
+                    }
+
+                    reconnectAttempts += 1
+                    delay(exponentialBackoffDelay(reconnectAttempts - 1))
+                    continue
+                }
+
+                sessionMutex.withLock {
+                    session = activeSession
+                }
+                reconnectAttempts = 0
+                _connectionStatus.value = ConnectionStatus.Connected
+
+                val disconnectFailure = observeIncomingFrames(activeSession)
+                clearSession(activeSession)
+                closeSession(activeSession)
+
+                if (!shouldReconnect || isShuttingDown) {
+                    break
+                }
+
+                if (disconnectFailure != null) {
+                    val isFatal = reconnectAttempts >= MAX_RECONNECT_ATTEMPTS
+                    emitFailure(
+                        throwable = disconnectFailure,
+                        isFatal = isFatal
+                    )
+
+                    if (isFatal) {
+                        shouldReconnect = false
+                        break
+                    }
+                } else {
+                    _connectionStatus.value = ConnectionStatus.Reconnecting
+                }
+
+                reconnectAttempts += 1
+                delay(exponentialBackoffDelay(reconnectAttempts - 1))
+            }
+        } finally {
+            clearSession()
+            closeCurrentSession()
+            _connectionStatus.value = ConnectionStatus.Disconnected
+        }
+    }
+
+    private suspend fun observeIncomingFrames(
+        activeSession: DefaultClientWebSocketSession
+    ): Throwable? {
+        return try {
+            for (frame in activeSession.incoming) {
+                when (frame) {
+                    is Frame.Text -> handleTextFrame(frame.readText())
+                    is Frame.Close -> return null
+                    else -> Unit
+                }
+            }
+            null
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (throwable: Exception) {
+            throwable
+        }
+    }
+
+    private suspend fun handleTransportFailure(
+        activeSession: DefaultClientWebSocketSession,
+        throwable: Throwable
+    ) {
+        clearSession(activeSession)
+        closeSession(activeSession)
+
+        if (shouldReconnect && !isShuttingDown) {
+            emitFailure(
+                throwable = throwable,
+                isFatal = false
+            )
+        } else {
+            _connectionStatus.value = ConnectionStatus.Disconnected
+        }
+    }
+
+    private suspend fun clearSession(
+        activeSession: DefaultClientWebSocketSession? = null
+    ) {
+        sessionMutex.withLock {
+            if (activeSession == null || session === activeSession) {
+                session = null
             }
         }
     }
 
-    private suspend fun disconnectLocked() {
-        reconnectJob?.cancel()
-        reconnectJob = null
-        readJob?.cancel()
-        readJob = null
+    private suspend fun closeCurrentSession() {
+        val activeSession = sessionMutex.withLock {
+            val currentSession = session
+            session = null
+            currentSession
+        }
+        closeSession(activeSession)
+    }
 
-        session?.outgoing?.send(
-            Frame.Close(
-                CloseReason(
-                    code = CloseReason.Codes.NORMAL,
-                    message = "Disconnected by client"
+    private suspend fun closeSession(
+        activeSession: DefaultClientWebSocketSession?
+    ) {
+        runCatching {
+            activeSession?.outgoing?.send(
+                Frame.Close(
+                    CloseReason(
+                        code = CloseReason.Codes.NORMAL,
+                        message = "Disconnected by client"
+                    )
                 )
             )
-        )
-        session = null
-        _connectionStatus.value = ConnectionStatus.DISCONNECTED
-    }
-
-    private fun observeIncomingMessages(webSocketSession: DefaultClientWebSocketSession) {
-        readJob?.cancel()
-        readJob = scope.launch {
-            try {
-                for (frame in webSocketSession.incoming) {
-                    if (!isActive) break
-
-                    when (frame) {
-                        is Frame.Text -> {
-                            val dto = json.decodeFromString<SocketPriceMessageDto>(frame.readText())
-                            _incomingMessages.emit(dto.toMessage())
-                        }
-
-                        is Frame.Close -> {
-                            _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                            break
-                        }
-
-                        else -> Unit
-                    }
-                }
-            } catch (_: Exception) {
-                _connectionStatus.value = ConnectionStatus.ERROR
-            } finally {
-                sessionMutex.withLock {
-                    session = null
-                    if (!isShuttingDown && shouldReconnect) {
-                        launchReconnectLocked()
-                    } else if (_connectionStatus.value != ConnectionStatus.ERROR) {
-                        _connectionStatus.value = ConnectionStatus.DISCONNECTED
-                    }
-                }
-            }
         }
     }
 
-    private fun QuoteUpdate.toDto(): SocketPriceMessageDto = SocketPriceMessageDto(
+    private fun SocketPriceMessageDto.toMessage(): LiveQuoteUpdate = LiveQuoteUpdate(
         symbol = symbol,
         price = price,
-        timestamp = timestamp
+        timestamp = timestamp,
+        description = description
     )
 
-    private fun SocketPriceMessageDto.toMessage(): QuoteUpdate = QuoteUpdate(
-        symbol = symbol,
-        price = price,
-        timestamp = timestamp
-    )
+    private suspend fun handleTextFrame(rawPayload: String) {
+        val dto = runCatching {
+            json.decodeFromString<SocketPriceMessageDto>(rawPayload)
+        }.getOrElse { throwable ->
+            if (throwable is SerializationException || throwable is IllegalArgumentException) {
+                _events.emit(
+                    SocketEvent.MalformedPayloadReceived(
+                        error = StockFeedError.MalformedPayload(
+                            rawPayload = rawPayload,
+                            message = "Received malformed stock payload."
+                        )
+                    )
+                )
+                return
+            }
+
+            throw throwable
+        }
+
+        _events.emit(SocketEvent.QuoteReceived(dto.toMessage()))
+    }
+
+    private suspend fun emitFailure(
+        throwable: Throwable,
+        isFatal: Boolean
+    ) {
+        if (isFatal) {
+            _connectionStatus.value = ConnectionStatus.Disconnected
+            _events.emit(
+                SocketEvent.FatalFailure(
+                    error = StockFeedError.Fatal(
+                        message = throwable.message ?: "A fatal WebSocket error occurred."
+                    )
+                )
+            )
+        } else {
+            _connectionStatus.value = ConnectionStatus.Reconnecting
+            _events.emit(
+                SocketEvent.RecoverableFailure(
+                    error = StockFeedError.Recoverable(
+                        message = throwable.message ?: "The live feed connection was interrupted."
+                    )
+                )
+            )
+        }
+    }
 
     private companion object {
         const val SOCKET_URL = "wss://ws.postman-echo.com/raw"
         const val INITIAL_RECONNECT_DELAY_MS = 1_000L
         const val MAX_RECONNECT_DELAY_MS = 16_000L
+        const val MAX_RECONNECT_ATTEMPTS = 5
     }
 
     private fun exponentialBackoffDelay(attempt: Int): Long {

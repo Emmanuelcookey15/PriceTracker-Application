@@ -1,8 +1,5 @@
 package com.project.pricetrackerapplication.data.repository
 
-import com.project.pricetrackerapplication.data.local.QuoteSeeder
-import com.project.pricetrackerapplication.data.local.QuoteSimulator
-import com.project.pricetrackerapplication.data.local.SymbolMetadataDataSource
 import com.project.pricetrackerapplication.data.local.db.QuoteDao
 import com.project.pricetrackerapplication.data.local.db.QuoteEntity
 import com.project.pricetrackerapplication.domain.model.PriceDirection
@@ -15,20 +12,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
-class QuoteStore(
+class QuoteLocalDataSource(
     private val scope: CoroutineScope,
-    private val quoteDao: QuoteDao,
-    private val symbolMetadataDataSource: SymbolMetadataDataSource,
-    private val quoteSimulator: QuoteSimulator,
-    private val quoteSeeder: QuoteSeeder
+    private val quoteDao: QuoteDao
 ) {
-    init {
-        scope.launch {
-            ensureSeeded()
-        }
-    }
 
     val quotes: StateFlow<List<StockQuote>> = quoteDao.observeQuotes()
         .map { quoteEntities ->
@@ -49,74 +37,54 @@ class QuoteStore(
         }
     }
 
-    fun getSymbolDescription(symbol: String): String {
-        return symbolMetadataDataSource.getDescription(symbol)
-    }
-
     suspend fun currentQuotes(): List<StockQuote> {
         return quoteDao.getQuotes().map { quoteEntity ->
             quoteEntity.toDomain()
         }
     }
 
-    suspend fun applySocketUpdate(message: QuoteUpdate) {
-        val normalizedSymbol = message.symbol.uppercase()
-        val updatedPrice = BigDecimal.valueOf(message.price)
-        val existingQuote = quoteDao.getQuote(normalizedSymbol) ?: return
+    suspend fun upsertLiveQuote(update: LiveQuoteUpdate) {
+        val normalizedSymbol = update.symbol.uppercase()
+        val existingQuote = quoteDao.getQuote(normalizedSymbol)
+        val currentPrice = update.price
+        val previousPrice = existingQuote?.currentPrice ?: currentPrice
 
         quoteDao.upsertQuote(
-            existingQuote.copy(
-                currentPrice = updatedPrice.toPlainString(),
-                previousPrice = existingQuote.currentPrice,
+            QuoteEntity(
+                symbol = normalizedSymbol,
+                currentPrice = currentPrice,
+                previousPrice = previousPrice,
                 direction = priceDirection(
-                    currentPrice = updatedPrice,
-                    previousPrice = BigDecimal(existingQuote.currentPrice)
+                    currentPrice = BigDecimal.valueOf(currentPrice),
+                    previousPrice = BigDecimal.valueOf(previousPrice)
                 ).name,
-                description = symbolMetadataDataSource.getDescription(message.symbol)
+                description = update.description,
+                timestamp = update.timestamp
             )
-        )
-    }
-
-    suspend fun ensureSeeded() {
-        if (quoteDao.countQuotes() > 0) return
-
-        quoteDao.upsertQuotes(
-            quoteSeeder.seedSymbols().map { stockSymbol ->
-                val initialPrice = quoteSimulator.initialPrice()
-                QuoteEntity(
-                    symbol = stockSymbol.ticker.uppercase(),
-                    symbolDescription = stockSymbol.description,
-                    currentPrice = initialPrice.toPlainString(),
-                    previousPrice = initialPrice.toPlainString(),
-                    direction = PriceDirection.UNCHANGED.name,
-                    description = symbolMetadataDataSource.getDescription(stockSymbol.ticker)
-                )
-            }
         )
     }
 
     private fun QuoteEntity.toDomain(): StockQuote {
         return StockQuote(
             symbol = StockSymbol(
-                ticker = symbol,
-                description = symbolDescription
+                ticker = symbol
             ),
-            currentPrice = BigDecimal(currentPrice),
-            previousPrice = BigDecimal(previousPrice),
+            currentPrice = BigDecimal.valueOf(currentPrice),
+            previousPrice = BigDecimal.valueOf(previousPrice),
             direction = PriceDirection.valueOf(direction),
             description = description,
-            flashDirection = null
+            timestamp = timestamp
         )
     }
 
     private fun StockQuote.toEntity(): QuoteEntity {
         return QuoteEntity(
             symbol = symbol.ticker.uppercase(),
-            symbolDescription = symbol.description,
-            currentPrice = currentPrice.toPlainString(),
-            previousPrice = previousPrice.toPlainString(),
+            currentPrice = currentPrice.toDouble(),
+            previousPrice = previousPrice.toDouble(),
             direction = direction.name,
-            description = description
+            description = description,
+            timestamp = timestamp
         )
     }
 
@@ -127,9 +95,13 @@ class QuoteStore(
     suspend fun upsertQuotes(quotes: List<StockQuote>) {
         quoteDao.upsertQuotes(quotes.map { it.toEntity() })
     }
-    
+
     suspend fun getQuote(symbol: String): StockQuote? {
         return quoteDao.getQuote(symbol.uppercase())?.toDomain()
+    }
+
+    suspend fun clear() {
+        quoteDao.clearQuotes()
     }
 
     private fun priceDirection(

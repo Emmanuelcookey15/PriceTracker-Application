@@ -6,9 +6,9 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "quotes")
 data class QuoteEntity(
     @PrimaryKey val symbol: String,
-    val symbolDescription: String,
-    val currentPrice: String,
-    val previousPrice: String,
+    val currentPrice: Double,
+    val previousPrice: Double,
     val direction: String,
-    val description: String
+    val description: String?,
+    val timestamp: Long
 )

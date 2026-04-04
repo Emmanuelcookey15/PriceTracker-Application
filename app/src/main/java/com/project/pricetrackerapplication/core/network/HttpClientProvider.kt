@@ -1,4 +1,4 @@
-package com.project.pricetrackerapplication.core.infrastructure.network
+package com.project.pricetrackerapplication.core.network
 
 import io.ktor.client.HttpClient
 

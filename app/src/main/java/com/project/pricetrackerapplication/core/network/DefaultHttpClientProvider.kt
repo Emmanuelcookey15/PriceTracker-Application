@@ -1,6 +1,6 @@
-package com.project.pricetrackerapplication.core.infrastructure.network
+package com.project.pricetrackerapplication.core.network
 
-import com.project.pricetrackerapplication.core.infrastructure.lifecycle.AppShutdownable
+import com.project.pricetrackerapplication.core.lifecycle.AppShutdownable
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout

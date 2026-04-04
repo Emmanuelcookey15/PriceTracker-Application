@@ -33,11 +33,15 @@ class FakeQuoteDao : QuoteDao {
         quotes.value = merge(listOf(quote))
     }
 
+    override suspend fun clearQuotes() {
+        quotes.value = emptyList()
+    }
+
     private fun merge(updatedQuotes: List<QuoteEntity>): List<QuoteEntity> {
         val currentBySymbol = quotes.value.associateBy { it.symbol }.toMutableMap()
         updatedQuotes.forEach { quote ->
             currentBySymbol[quote.symbol] = quote
         }
-        return currentBySymbol.values.toList()
+        return currentBySymbol.values.sortedByDescending { it.currentPrice }
     }
 }

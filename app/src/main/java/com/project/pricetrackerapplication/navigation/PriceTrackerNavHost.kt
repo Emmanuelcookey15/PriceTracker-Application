@@ -43,7 +43,14 @@ fun PriceTrackerNavHost(
                 }
             )
         ) { backStackEntry ->
-            SymbolDetailsRoute()
+            val symbol = backStackEntry.arguments
+                ?.getString(NavRoutes.SYMBOL_ARGUMENT)
+                .orEmpty()
+
+            SymbolDetailsRoute(
+                viewModelStoreOwner = backStackEntry,
+                viewModelKey = "symbol-details:$symbol"
+            )
         }
     }
 }

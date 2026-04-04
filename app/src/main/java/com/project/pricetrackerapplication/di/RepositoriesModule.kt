@@ -3,9 +3,9 @@ package com.project.pricetrackerapplication.di
 import android.app.Application
 import androidx.room.Room
 import com.project.pricetrackerapplication.data.local.db.PriceTrackerDatabase
-import com.project.pricetrackerapplication.data.repository.FeedSessionController
-import com.project.pricetrackerapplication.data.repository.QuoteStore
-import com.project.pricetrackerapplication.data.repository.RealtimeQuoteRepository
+import com.project.pricetrackerapplication.data.repository.QuoteLocalDataSource
+import com.project.pricetrackerapplication.data.repository.RealtimeFeedController
+import com.project.pricetrackerapplication.data.repository.StockRepositoryImpl
 import com.project.pricetrackerapplication.domain.repository.StockRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +13,9 @@ import kotlinx.coroutines.SupervisorJob
 import org.koin.dsl.module
 
 val repositoriesModule = module {
-    single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    single<CoroutineScope>(ApplicationScopeQualifier) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
     single {
         Room.databaseBuilder(
             get<Application>(),
@@ -23,27 +25,24 @@ val repositoriesModule = module {
     }
     single { get<PriceTrackerDatabase>().quoteDao() }
     single {
-        QuoteStore(
-            scope = get(),
-            quoteDao = get(),
-            symbolMetadataDataSource = get(),
-            quoteSimulator = get(),
-            quoteSeeder = get()
+        QuoteLocalDataSource(
+            scope = get(ApplicationScopeQualifier),
+            quoteDao = get()
         )
     }
     single {
-        FeedSessionController(
-            scope = get(),
+        RealtimeFeedController(
+            scope = get(ApplicationScopeQualifier),
             priceWebSocketClient = get(),
-            quoteSimulator = get(),
-            quoteStore = get()
+            quoteLocalDataSource = get(),
+            json = get()
         )
     }
     single {
-        RealtimeQuoteRepository(
-            quoteStore = get(),
-            feedSessionController = get()
+        StockRepositoryImpl(
+            quoteLocalDataSource = get(),
+            realtimeFeedController = get()
         )
     }
-    single<StockRepository> { get<RealtimeQuoteRepository>() }
+    single<StockRepository> { get<StockRepositoryImpl>() }
 }

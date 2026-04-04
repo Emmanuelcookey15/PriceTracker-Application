@@ -1,18 +1,17 @@
 package com.project.pricetrackerapplication.data.remote
 
-import com.project.pricetrackerapplication.data.repository.QuoteUpdate
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
-import com.project.pricetrackerapplication.core.infrastructure.lifecycle.AppShutdownable
+import com.project.pricetrackerapplication.core.lifecycle.AppShutdownable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface PriceWebSocketClient : AppShutdownable {
     val connectionStatus: StateFlow<ConnectionStatus>
-    val incomingMessages: Flow<QuoteUpdate>
+    val events: Flow<SocketEvent>
 
     suspend fun connect()
 
-    suspend fun send(message: QuoteUpdate)
+    suspend fun send(message: String)
 
     suspend fun disconnect()
 }
