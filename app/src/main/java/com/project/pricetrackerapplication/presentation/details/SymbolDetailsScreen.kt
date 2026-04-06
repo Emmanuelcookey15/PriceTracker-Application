@@ -70,21 +70,25 @@ fun SymbolDetailsScreen(
     ) { innerPadding ->
         when (uiState) {
             is SymbolDetailsUiState.Loading -> SymbolDetailsStatus(
+                symbol = uiState.symbol,
                 message = "Waiting for live details for ${uiState.symbol}…",
                 modifier = Modifier.padding(innerPadding)
             )
 
             is SymbolDetailsUiState.Empty -> SymbolDetailsStatus(
+                symbol = uiState.symbol,
                 message = uiState.message,
                 modifier = Modifier.padding(innerPadding)
             )
 
             is SymbolDetailsUiState.Disconnected -> SymbolDetailsStatus(
+                symbol = uiState.symbol,
                 message = uiState.message,
                 modifier = Modifier.padding(innerPadding)
             )
 
             is SymbolDetailsUiState.Error -> SymbolDetailsStatus(
+                symbol = uiState.symbol,
                 message = uiState.error.message,
                 modifier = Modifier.padding(innerPadding)
             )
@@ -201,15 +205,25 @@ private fun SymbolDetailsContent(
 
 @Composable
 private fun SymbolDetailsStatus(
+    symbol: String,
     message: String,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .padding(24.dp),
-        contentAlignment = Alignment.Center
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (symbol.isNotBlank()) {
+            Text(
+                text = symbol,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
         Text(
             text = message,
             style = MaterialTheme.typography.bodyLarge,

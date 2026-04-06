@@ -72,4 +72,21 @@ class SymbolDetailsUiStateMapperTest {
         result as SymbolDetailsUiState.Content
         assertEquals(generatedSymbolDescription("AAPL"), result.description)
     }
+
+    @Test
+    fun maps_blank_symbol_to_invalid_state() {
+        val result = SymbolDetailsUiStateMapper().map(
+            symbol = "",
+            quote = null,
+            connectionStatus = ConnectionStatus.Idle,
+            isFeedRunning = false,
+            lastError = null,
+            hasReceivedData = false,
+            hasAttemptedConnection = false
+        )
+
+        assertTrue(result is SymbolDetailsUiState.Empty)
+        result as SymbolDetailsUiState.Empty
+        assertEquals("Invalid stock symbol.", result.message)
+    }
 }

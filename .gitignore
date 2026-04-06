@@ -1,6 +1,9 @@
 *.iml
 .gradle
+.kotlin/
+/.github/.DS_Store
 /local.properties
+/.idea/
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml

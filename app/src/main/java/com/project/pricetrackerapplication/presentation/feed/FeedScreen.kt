@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -253,8 +254,11 @@ private fun FeedStatusBody(
 
 @Composable
 private fun flashBackgroundColor(direction: PriceDirection?) = when (direction) {
-    PriceDirection.UP -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-    PriceDirection.DOWN -> MaterialTheme.colorScheme.error.copy(alpha = 0.18f)
+    PriceDirection.UP -> FlashUpColor
+    PriceDirection.DOWN -> FlashDownColor
     null,
     PriceDirection.UNCHANGED -> MaterialTheme.colorScheme.surface
 }
+
+private val FlashUpColor = Color(0x332E7D32)
+private val FlashDownColor = Color(0x33C62828)

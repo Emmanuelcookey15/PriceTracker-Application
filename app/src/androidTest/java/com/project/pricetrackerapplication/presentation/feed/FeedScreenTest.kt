@@ -6,9 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
-import com.project.pricetrackerapplication.domain.model.StockQuote
-import com.project.pricetrackerapplication.domain.model.StockSymbol
-import java.math.BigDecimal
+import com.project.pricetrackerapplication.ui.theme.PriceTrackerApplicationTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -21,15 +19,18 @@ class FeedScreenTest {
     @Test
     fun feed_screen_renders_stock_rows() {
         composeRule.setContent {
-            FeedScreen(
-                uiState = FeedUiState(
-                    quotes = sampleQuotes(),
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    isFeedRunning = true
-                ),
-                onToggleFeed = {},
-                onStockClick = {}
-            )
+            PriceTrackerApplicationTheme {
+                FeedScreen(
+                    uiState = FeedUiState.Content(
+                        connectionStatus = ConnectionStatus.Connected,
+                        isFeedRunning = true,
+                        quotes = sampleQuotes(),
+                        error = null
+                    ),
+                    onToggleFeed = {},
+                    onStockClick = {}
+                )
+            }
         }
 
         composeRule.onNodeWithText("AAPL").assertIsDisplayed()
@@ -41,15 +42,18 @@ class FeedScreenTest {
         var clickedSymbol = ""
 
         composeRule.setContent {
-            FeedScreen(
-                uiState = FeedUiState(
-                    quotes = sampleQuotes(),
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    isFeedRunning = true
-                ),
-                onToggleFeed = {},
-                onStockClick = { clickedSymbol = it }
-            )
+            PriceTrackerApplicationTheme {
+                FeedScreen(
+                    uiState = FeedUiState.Content(
+                        connectionStatus = ConnectionStatus.Connected,
+                        isFeedRunning = true,
+                        quotes = sampleQuotes(),
+                        error = null
+                    ),
+                    onToggleFeed = {},
+                    onStockClick = { clickedSymbol = it }
+                )
+            }
         }
 
         composeRule.onNodeWithText("AAPL").performClick()
@@ -57,27 +61,17 @@ class FeedScreenTest {
         assertEquals("AAPL", clickedSymbol)
     }
 
-    private fun sampleQuotes(): List<StockQuote> = listOf(
-        StockQuote(
-            symbol = StockSymbol(
-                ticker = "AAPL",
-                description = "Apple Inc."
-            ),
-            currentPrice = BigDecimal("210.15"),
-            previousPrice = BigDecimal("208.10"),
+    private fun sampleQuotes(): List<FeedQuoteUiModel> = listOf(
+        FeedQuoteUiModel(
+            symbol = "AAPL",
+            currentPrice = "210.15",
             direction = PriceDirection.UP,
-            description = "Apple Inc.",
             flashDirection = PriceDirection.UP
         ),
-        StockQuote(
-            symbol = StockSymbol(
-                ticker = "MSFT",
-                description = "Microsoft Corporation"
-            ),
-            currentPrice = BigDecimal("412.42"),
-            previousPrice = BigDecimal("415.00"),
+        FeedQuoteUiModel(
+            symbol = "MSFT",
+            currentPrice = "412.42",
             direction = PriceDirection.DOWN,
-            description = "Microsoft Corporation",
             flashDirection = PriceDirection.DOWN
         )
     )

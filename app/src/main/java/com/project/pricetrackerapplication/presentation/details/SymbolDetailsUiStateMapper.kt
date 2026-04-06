@@ -15,6 +15,15 @@ class SymbolDetailsUiStateMapper {
         hasReceivedData: Boolean,
         hasAttemptedConnection: Boolean
     ): SymbolDetailsUiState {
+        if (symbol.isBlank()) {
+            return SymbolDetailsUiState.Empty(
+                symbol = symbol,
+                connectionStatus = connectionStatus,
+                isFeedRunning = isFeedRunning,
+                message = "Invalid stock symbol."
+            )
+        }
+
         val displaySymbol = quote?.symbol ?: symbol
         val description = quote?.description
             ?.takeIf { it.isNotBlank() }

@@ -1,10 +1,13 @@
 package com.project.pricetrackerapplication.navigation
 
+import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
+import androidx.navigation.NavHostController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import androidx.navigation.compose.NavHost
@@ -20,13 +23,18 @@ import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun PriceTrackerNavHost(
+    deepLinkIntent: Intent? = null,
+    navController: NavHostController = rememberNavController(),
     modifier: Modifier = Modifier
 ) {
-    val navController = rememberNavController()
     val currentBackStackEntry = navController.currentBackStackEntryAsState().value
     val isInRealtimeGraph = currentBackStackEntry?.destination
         ?.hierarchy
         ?.any { destination -> destination.route == NavRoutes.REALTIME_GRAPH } == true
+
+    LaunchedEffect(navController, deepLinkIntent) {
+        deepLinkIntent?.let(navController::handleDeepLink)
+    }
 
     if (isInRealtimeGraph) {
         val realtimeBackStackEntry = remember(currentBackStackEntry) {
