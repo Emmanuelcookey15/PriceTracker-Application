@@ -3,9 +3,14 @@ package com.project.pricetrackerapplication.di
 import android.app.Application
 import androidx.room.Room
 import com.project.pricetrackerapplication.data.local.db.PriceTrackerDatabase
-import com.project.pricetrackerapplication.data.repository.QuoteLocalDataSource
-import com.project.pricetrackerapplication.data.repository.RealtimeFeedController
-import com.project.pricetrackerapplication.data.repository.StockRepositoryImpl
+import com.project.pricetrackerapplication.data.local.store.QuoteLocalStore
+import com.project.pricetrackerapplication.data.realtime.RealtimeConnectionController
+import com.project.pricetrackerapplication.data.realtime.RealtimeFeedPublisher
+import com.project.pricetrackerapplication.data.realtime.RealtimeQuoteIngestor
+import com.project.pricetrackerapplication.data.realtime.simulation.SimulatedPriceFeedPublisher
+import com.project.pricetrackerapplication.data.repository.QuoteRepositoryImpl
+import com.project.pricetrackerapplication.data.repository.RealtimeSessionRepositoryImpl
+import com.project.pricetrackerapplication.domain.repository.RealtimeSessionRepository
 import com.project.pricetrackerapplication.domain.repository.StockRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,24 +30,41 @@ val repositoriesModule = module {
     }
     single { get<PriceTrackerDatabase>().quoteDao() }
     single {
-        QuoteLocalDataSource(
+        QuoteLocalStore(
             scope = get(ApplicationScopeQualifier),
             quoteDao = get()
         )
     }
     single {
-        RealtimeFeedController(
-            scope = get(ApplicationScopeQualifier),
+        RealtimeConnectionController(priceWebSocketClient = get())
+    }
+    single {
+        RealtimeQuoteIngestor(
             priceWebSocketClient = get(),
-            quoteLocalDataSource = get(),
-            json = get()
+            quoteLocalStore = get()
         )
     }
     single {
-        StockRepositoryImpl(
-            quoteLocalDataSource = get(),
-            realtimeFeedController = get()
+        SimulatedPriceFeedPublisher(
+            realtimeConnectionController = get(),
+            priceWebSocketClient = get(),
+            json = get(),
+            realtimeFeedConfig = get()
         )
     }
-    single<StockRepository> { get<StockRepositoryImpl>() }
+    single<RealtimeFeedPublisher> { get<SimulatedPriceFeedPublisher>() }
+    single {
+        QuoteRepositoryImpl(
+            quoteLocalStore = get(),
+        )
+    }
+    single {
+        RealtimeSessionRepositoryImpl(
+            realtimeConnectionController = get(),
+            realtimeQuoteIngestor = get(),
+            realtimeFeedPublisher = get()
+        )
+    }
+    single<StockRepository> { get<QuoteRepositoryImpl>() }
+    single<RealtimeSessionRepository> { get<RealtimeSessionRepositoryImpl>() }
 }

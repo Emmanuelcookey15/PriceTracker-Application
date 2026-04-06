@@ -1,6 +1,5 @@
 package com.project.pricetrackerapplication.core.network
 
-import com.project.pricetrackerapplication.core.lifecycle.AppShutdownable
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -14,7 +13,7 @@ class DefaultHttpClientProvider(
     private val connectTimeoutMillis: Long,
     private val requestTimeoutMillis: Long,
     private val socketTimeoutMillis: Long
-) : HttpClientProvider, AppShutdownable {
+) : HttpClientProvider {
     private val client: HttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         HttpClient(OkHttp) {
             install(WebSockets)
@@ -32,10 +31,6 @@ class DefaultHttpClientProvider(
     }
 
     override fun get(): HttpClient = client
-
-    override suspend fun shutdown() {
-        client.close()
-    }
 
     companion object {
         const val DEFAULT_CONNECT_TIMEOUT_MILLIS = 15_000L

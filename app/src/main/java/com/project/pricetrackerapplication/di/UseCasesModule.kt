@@ -1,14 +1,14 @@
 package com.project.pricetrackerapplication.di
 
-import com.project.pricetrackerapplication.domain.usecase.ObserveFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.ObserveSymbolDetailsUseCase
-import com.project.pricetrackerapplication.domain.usecase.StartFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.StopFeedUseCase
+import com.project.pricetrackerapplication.domain.usecase.ClearQuotesUseCase
+import com.project.pricetrackerapplication.domain.usecase.ObserveQuotesUseCase
+import com.project.pricetrackerapplication.domain.usecase.ObserveSymbolUseCase
+import com.project.pricetrackerapplication.domain.usecase.RealtimeSessionUseCase
 import org.koin.dsl.module
 
 val useCasesModule = module {
-    factory { StartFeedUseCase(stockRepository = get()) }
-    factory { StopFeedUseCase(stockRepository = get()) }
-    factory { ObserveFeedUseCase(stockRepository = get()) }
-    factory { ObserveSymbolDetailsUseCase(stockRepository = get()) }
+    factory { ClearQuotesUseCase(stockRepository = get()) }
+    factory { ObserveQuotesUseCase(stockRepository = get()) }
+    factory { ObserveSymbolUseCase(stockRepository = get()) }
+    factory { RealtimeSessionUseCase(realtimeSessionRepository = get()) }
 }

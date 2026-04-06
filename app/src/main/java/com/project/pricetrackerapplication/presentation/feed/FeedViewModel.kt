@@ -2,61 +2,37 @@ package com.project.pricetrackerapplication.presentation.feed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.project.pricetrackerapplication.domain.usecase.ObserveFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.StartFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.StopFeedUseCase
+import com.project.pricetrackerapplication.domain.usecase.ObserveQuotesUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class FeedViewModel(
-    private val observeFeedUseCase: ObserveFeedUseCase,
-    private val startFeedUseCase: StartFeedUseCase,
-    private val stopFeedUseCase: StopFeedUseCase,
-    private val uiStateMapper: FeedUiStateMapper
+    private val observeQuotesUseCase: ObserveQuotesUseCase,
+    private val contentStateMapper: FeedContentStateMapper
 ) : ViewModel() {
     private val flashController = FeedFlashController(viewModelScope)
 
-    val uiState: StateFlow<FeedUiState> = combine(
-        observeFeedUseCase().onEach { feedData ->
-            if (!feedData.isFeedRunning) {
+    val contentState: StateFlow<FeedContentState> = combine(
+        observeQuotesUseCase().onEach { quotes ->
+            if (quotes.isEmpty()) {
                 flashController.clearAll()
             } else {
-                flashController.onQuotesUpdated(feedData.quotes)
+                flashController.onQuotesUpdated(quotes)
             }
         },
         flashController.flashDirections
-    ) { feedData, flashDirections ->
-            uiStateMapper.map(
-                connectionStatus = feedData.connectionStatus,
-                isFeedRunning = feedData.isFeedRunning,
-                lastError = feedData.lastError,
-                hasReceivedData = feedData.hasReceivedData,
-                hasAttemptedConnection = feedData.hasAttemptedConnection,
-                quotes = feedData.quotes,
+    ) { quotes, flashDirections ->
+            contentStateMapper.map(
+                quotes = quotes,
                 flashDirections = flashDirections
             )
         }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = FeedUiState.Disconnected(
-                connectionStatus = com.project.pricetrackerapplication.domain.model.ConnectionStatus.Idle,
-                isFeedRunning = false,
-                message = "The live feed is stopped."
-            )
+            initialValue = FeedContentState()
         )
-
-    fun toggleFeed() {
-        viewModelScope.launch {
-            if (uiState.value.isFeedRunning) {
-                stopFeedUseCase()
-            } else {
-                startFeedUseCase()
-            }
-        }
-    }
 }

@@ -1,11 +1,11 @@
 package com.project.pricetrackerapplication.data.remote
 
-import com.project.pricetrackerapplication.data.repository.LiveQuoteUpdate
+import com.project.pricetrackerapplication.data.realtime.model.RealtimeQuoteUpdate
 import com.project.pricetrackerapplication.domain.model.StockFeedError
 
 sealed interface SocketEvent {
     data class QuoteReceived(
-        val update: LiveQuoteUpdate
+        val update: RealtimeQuoteUpdate
     ) : SocketEvent
 
     data class MalformedPayloadReceived(

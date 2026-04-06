@@ -1,6 +1,6 @@
-package com.project.pricetrackerapplication.data.repository
+package com.project.pricetrackerapplication.data.realtime.model
 
-data class LiveQuoteUpdate(
+data class RealtimeQuoteUpdate(
     val symbol: String,
     val price: Double,
     val timestamp: Long,

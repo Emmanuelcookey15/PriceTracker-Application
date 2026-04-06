@@ -5,6 +5,5 @@ val appModules = listOf(
     dataSourcesModule,
     repositoriesModule,
     useCasesModule,
-    presentationModule,
-    lifecycleModule
+    presentationModule
 )

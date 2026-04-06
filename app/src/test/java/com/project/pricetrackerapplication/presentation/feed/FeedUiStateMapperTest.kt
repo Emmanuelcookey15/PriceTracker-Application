@@ -2,7 +2,6 @@ package com.project.pricetrackerapplication.presentation.feed
 
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
-import com.project.pricetrackerapplication.testutil.stockQuote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,7 +10,14 @@ class FeedUiStateMapperTest {
 
     @Test
     fun maps_feed_inputs_without_losing_state() {
-        val quotes = listOf(stockQuote(symbol = "NVDA"))
+        val quotes = listOf(
+            FeedQuoteUiModel(
+                symbol = "NVDA",
+                currentPrice = "123.45",
+                direction = PriceDirection.UP,
+                flashDirection = PriceDirection.UP
+            )
+        )
 
         val result = FeedUiStateMapper().map(
             connectionStatus = ConnectionStatus.Connected,
@@ -19,8 +25,7 @@ class FeedUiStateMapperTest {
             lastError = null,
             hasReceivedData = true,
             hasAttemptedConnection = true,
-            quotes = quotes,
-            flashDirections = mapOf("NVDA" to PriceDirection.UP)
+            quotes = quotes
         )
 
         assertTrue(result is FeedUiState.Content)

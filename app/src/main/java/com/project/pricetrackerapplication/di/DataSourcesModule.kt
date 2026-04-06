@@ -10,7 +10,7 @@ val dataSourcesModule = module {
         KtorPriceWebSocketClient(
             httpClient = get<HttpClient>(),
             json = get(),
-            applicationScope = get(ApplicationScopeQualifier)
+            realtimeFeedConfig = get()
         )
     }
 }

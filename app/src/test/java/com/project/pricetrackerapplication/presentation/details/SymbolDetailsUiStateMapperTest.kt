@@ -3,7 +3,6 @@ package com.project.pricetrackerapplication.presentation.details
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.presentation.common.generatedSymbolDescription
-import com.project.pricetrackerapplication.testutil.stockQuote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,11 +13,10 @@ class SymbolDetailsUiStateMapperTest {
     fun maps_quote_to_details_ui_state() {
         val result = SymbolDetailsUiStateMapper().map(
             symbol = "AAPL",
-            quote = stockQuote(
+            quote = SymbolDetailsQuoteUiModel(
                 symbol = "AAPL",
-                currentPrice = "189.15",
-                previousPrice = "188.00",
-                direction = PriceDirection.UP,
+                currentPrice = "$189.15",
+                priceDirection = PriceDirection.UP,
                 description = "Apple Inc."
             ),
             connectionStatus = ConnectionStatus.Connected,
@@ -57,12 +55,11 @@ class SymbolDetailsUiStateMapperTest {
     fun maps_missing_quote_description_to_generated_fallback_description() {
         val result = SymbolDetailsUiStateMapper().map(
             symbol = "AAPL",
-            quote = stockQuote(
+            quote = SymbolDetailsQuoteUiModel(
                 symbol = "AAPL",
-                currentPrice = "189.15",
-                previousPrice = "188.00",
-                direction = PriceDirection.UP,
-                description = null
+                currentPrice = "$189.15",
+                priceDirection = PriceDirection.UP,
+                description = ""
             ),
             connectionStatus = ConnectionStatus.Connected,
             isFeedRunning = true,

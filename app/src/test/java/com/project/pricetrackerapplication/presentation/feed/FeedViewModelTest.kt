@@ -1,9 +1,6 @@
 package com.project.pricetrackerapplication.presentation.feed
 
-import com.project.pricetrackerapplication.domain.model.ConnectionStatus
-import com.project.pricetrackerapplication.domain.usecase.ObserveFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.StartFeedUseCase
-import com.project.pricetrackerapplication.domain.usecase.StopFeedUseCase
+import com.project.pricetrackerapplication.domain.usecase.ObserveQuotesUseCase
 import com.project.pricetrackerapplication.testutil.FakeStockRepository
 import com.project.pricetrackerapplication.testutil.MainDispatcherRule
 import com.project.pricetrackerapplication.testutil.stockQuote
@@ -23,56 +20,22 @@ class FeedViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun exposes_ui_state_from_observe_feed_use_case() = runTest {
+    fun exposes_content_state_from_observe_quotes_use_case() = runTest {
         val repository = FakeStockRepository(
-            initialQuotes = listOf(stockQuote(symbol = "AMD")),
-            initialConnectionStatus = ConnectionStatus.Connected,
-            initialIsFeedRunning = true,
-            initialHasReceivedData = true,
-            initialHasAttemptedConnection = true
+            initialQuotes = listOf(stockQuote(symbol = "AMD"))
         )
         val viewModel = FeedViewModel(
-            observeFeedUseCase = ObserveFeedUseCase(repository),
-            startFeedUseCase = StartFeedUseCase(repository),
-            stopFeedUseCase = StopFeedUseCase(repository),
-            uiStateMapper = FeedUiStateMapper()
+            observeQuotesUseCase = ObserveQuotesUseCase(repository),
+            contentStateMapper = FeedContentStateMapper()
         )
         val collectionJob = backgroundScope.launch {
-            viewModel.uiState.collectLatest { }
+            viewModel.contentState.collectLatest { }
         }
 
         advanceUntilIdle()
 
-        val uiState = viewModel.uiState.value as FeedUiState.Content
-        assertEquals(ConnectionStatus.Connected, uiState.connectionStatus)
-        assertEquals(true, uiState.isFeedRunning)
-        assertEquals("AMD", uiState.quotes.single().symbol)
-
-        collectionJob.cancel()
-    }
-
-    @Test
-    fun toggle_feed_uses_start_and_stop_use_cases() = runTest {
-        val repository = FakeStockRepository(initialIsFeedRunning = false)
-        val viewModel = FeedViewModel(
-            observeFeedUseCase = ObserveFeedUseCase(repository),
-            startFeedUseCase = StartFeedUseCase(repository),
-            stopFeedUseCase = StopFeedUseCase(repository),
-            uiStateMapper = FeedUiStateMapper()
-        )
-        val collectionJob = backgroundScope.launch {
-            viewModel.uiState.collectLatest { }
-        }
-
-        advanceUntilIdle()
-        viewModel.toggleFeed()
-        advanceUntilIdle()
-        viewModel.toggleFeed()
-        advanceUntilIdle()
-
-        assertEquals(1, repository.startFeedCallCount)
-        assertEquals(1, repository.stopFeedCallCount)
-        assertEquals(false, viewModel.uiState.value.isFeedRunning)
+        val contentState = viewModel.contentState.value
+        assertEquals("AMD", contentState.quotes.single().symbol)
 
         collectionJob.cancel()
     }

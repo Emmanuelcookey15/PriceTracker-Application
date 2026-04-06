@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -23,18 +24,36 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.presentation.common.PriceWithDirection
+import com.project.pricetrackerapplication.presentation.session.RealtimeSessionViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun SymbolDetailsRoute(
     viewModelStoreOwner: ViewModelStoreOwner,
     viewModelKey: String,
+    realtimeSessionViewModelStoreOwner: ViewModelStoreOwner,
     viewModel: SymbolDetailsViewModel = koinViewModel(
         viewModelStoreOwner = viewModelStoreOwner,
         key = viewModelKey
+    ),
+    sessionViewModel: RealtimeSessionViewModel = koinViewModel(
+        viewModelStoreOwner = realtimeSessionViewModelStoreOwner
     )
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val contentState by viewModel.contentState.collectAsStateWithLifecycle()
+    val sessionState by sessionViewModel.state.collectAsStateWithLifecycle()
+    val uiStateMapper = remember { SymbolDetailsUiStateMapper() }
+    val uiState = remember(contentState, sessionState, uiStateMapper) {
+        uiStateMapper.map(
+            symbol = contentState.symbol,
+            quote = contentState.quote,
+            connectionStatus = sessionState.connectionStatus,
+            isFeedRunning = sessionState.isFeedRunning,
+            lastError = sessionState.lastError,
+            hasReceivedData = sessionState.hasReceivedData,
+            hasAttemptedConnection = sessionState.hasAttemptedConnection
+        )
+    }
 
     SymbolDetailsScreen(
         uiState = uiState

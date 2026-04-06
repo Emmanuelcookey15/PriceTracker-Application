@@ -21,28 +21,47 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.pricetrackerapplication.domain.model.ConnectionStatus
 import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.presentation.common.ConnectionStatusIndicator
 import com.project.pricetrackerapplication.presentation.common.PriceWithDirection
+import com.project.pricetrackerapplication.presentation.session.RealtimeSessionViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun FeedRoute(
     onStockClick: (String) -> Unit,
-    viewModel: FeedViewModel = koinViewModel()
+    realtimeSessionViewModelStoreOwner: ViewModelStoreOwner,
+    viewModel: FeedViewModel = koinViewModel(),
+    sessionViewModel: RealtimeSessionViewModel = koinViewModel(
+        viewModelStoreOwner = realtimeSessionViewModelStoreOwner
+    )
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val contentState by viewModel.contentState.collectAsStateWithLifecycle()
+    val sessionState by sessionViewModel.state.collectAsStateWithLifecycle()
+    val uiStateMapper = remember { FeedUiStateMapper() }
+    val uiState = remember(contentState, sessionState, uiStateMapper) {
+        uiStateMapper.map(
+            connectionStatus = sessionState.connectionStatus,
+            isFeedRunning = sessionState.isFeedRunning,
+            lastError = sessionState.lastError,
+            hasReceivedData = sessionState.hasReceivedData,
+            hasAttemptedConnection = sessionState.hasAttemptedConnection,
+            quotes = contentState.quotes
+        )
+    }
 
     FeedScreen(
         uiState = uiState,
-        onToggleFeed = viewModel::toggleFeed,
+        onToggleFeed = sessionViewModel::toggleFeed,
         onStockClick = onStockClick
     )
 }

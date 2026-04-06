@@ -1,7 +1,8 @@
-package com.project.pricetrackerapplication.data.repository
+package com.project.pricetrackerapplication.data.local.store
 
 import com.project.pricetrackerapplication.data.local.db.QuoteDao
 import com.project.pricetrackerapplication.data.local.db.QuoteEntity
+import com.project.pricetrackerapplication.data.realtime.model.RealtimeQuoteUpdate
 import com.project.pricetrackerapplication.domain.model.PriceDirection
 import com.project.pricetrackerapplication.domain.model.StockQuote
 import com.project.pricetrackerapplication.domain.model.StockSymbol
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-class QuoteLocalDataSource(
+class QuoteLocalStore(
     private val scope: CoroutineScope,
     private val quoteDao: QuoteDao
 ) {
@@ -43,7 +44,7 @@ class QuoteLocalDataSource(
         }
     }
 
-    suspend fun upsertLiveQuote(update: LiveQuoteUpdate) {
+    suspend fun upsertRealtimeQuote(update: RealtimeQuoteUpdate) {
         val normalizedSymbol = update.symbol.uppercase()
         val existingQuote = quoteDao.getQuote(normalizedSymbol)
         val currentPrice = update.price
